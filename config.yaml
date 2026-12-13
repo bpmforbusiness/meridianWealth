@@ -1,0 +1,76 @@
+# Meridian Wealth Knowledge Assistant Configuration
+
+paths:
+  db_path: data/meridian.db
+  pdfs_dir: data/pdfs
+  chroma_dir: data/chroma
+  bm25_path: data/bm25_index.pkl
+  checkpoint_db: data/checkpoints.db
+  semantic_layer: app/sql/semantic_layer.yaml
+
+llm:
+  default_provider: openai # openai | anthropic | deepseek
+  router:
+    openai_model: gpt-4o-mini
+    anthropic_model: claude-3-5-haiku-latest
+    deepseek_model: deepseek-chat
+    temperature: 0.0
+  strong:
+    openai_model: gpt-4o
+    anthropic_model: claude-3-5-sonnet-latest
+    deepseek_model: deepseek-chat
+    temperature: 0.0
+  available_models:
+    - id: gpt-4o
+      provider: openai
+      label: GPT-4o (OpenAI)
+    - id: gpt-4o-mini
+      provider: openai
+      label: GPT-4o mini (OpenAI)
+    - id: claude-3-5-sonnet-latest
+      provider: anthropic
+      label: Claude 3.5 Sonnet (Anthropic)
+    - id: claude-3-5-haiku-latest
+      provider: anthropic
+      label: Claude 3.5 Haiku (Anthropic)
+    - id: deepseek-chat
+      provider: deepseek
+      label: DeepSeek Chat (DeepSeek)
+    - id: deepseek-reasoner
+      provider: deepseek
+      label: DeepSeek Reasoner (DeepSeek)
+
+embeddings:
+  provider: openai
+  model: text-embedding-3-small
+  fallback_local_dim: 384
+
+rag:
+  chunk_size_tokens: 512
+  chunk_overlap_tokens: 64
+  collection_name: meridian_docs
+  candidate_k: 20
+  rrf_k: 60
+  reranker_model: cross-encoder/ms-marco-MiniLM-L-6-v2
+  top_k: 5
+  min_rerank_score: -5.0
+
+sql:
+  max_rows: 200
+  max_retries: 2
+  use_mcp: true
+  mcp_server_module: mcp_server.sql_server
+
+roles:
+  advisor_a:
+    role: advisor
+    advisor_id: ADV001
+    label: "Advisor A (Sarah Chen - Northeast)"
+  advisor_b:
+    role: advisor
+    advisor_id: ADV002
+    label: "Advisor B (Marcus Vance - West)"
+  compliance:
+    role: compliance
+    advisor_id: null
+    label: "Compliance Officer (All Clients)"

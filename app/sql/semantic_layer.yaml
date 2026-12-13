@@ -1,0 +1,296 @@
+# Semantic Layer for Meridian Wealth SQLite Database
+
+database:
+  dialect: sqlite
+  description: >
+    Meridian Wealth client portfolio and transaction database containing advisors,
+    clients, investment accounts, position-level holdings snapshots, and cash/trade transactions.
+
+tables:
+  advisors:
+    description: Wealth advisors managing client relationships across regional offices.
+    columns:
+      advisor_id:
+        type: TEXT
+        primary_key: true
+        description: Unique identifier for the advisor (e.g., ADV001).
+      name:
+        type: TEXT
+        description: Full name of the wealth advisor.
+      region:
+        type: TEXT
+        description: Geographic region covered by the advisor.
+        allowed_values: ["Northeast", "West", "Midwest", "South", "Mid-Atlantic"]
+
+  clients:
+    description: High-net-worth and mass-affluent wealth management clients.
+    columns:
+      client_id:
+        type: TEXT
+        primary_key: true
+        description: Unique client identifier (e.g., CL001).
+      name:
+        type: TEXT
+        description: Full name of the client.
+      advisor_id:
+        type: TEXT
+        foreign_key: advisors.advisor_id
+        description: ID of the primary wealth advisor assigned to this client.
+      risk_profile:
+        type: TEXT
+        description: Client's approved investment risk tolerance profile.
+        allowed_values: ["Conservative", "Moderate", "Aggressive"]
+      region:
+        type: TEXT
+        description: Client's geographic region.
+        allowed_values: ["Northeast", "West", "Midwest", "South", "Mid-Atlantic"]
+      onboarded_date:
+        type: TEXT
+        description: ISO date (YYYY-MM-DD) when the client joined Meridian Wealth.
+
+  accounts:
+    description: Investment and custody accounts owned by clients.
+    columns:
+      account_id:
+        type: TEXT
+        primary_key: true
+        description: Unique account identifier (e.g., ACC-000001). Must be masked in final user answers.
+      client_id:
+        type: TEXT
+        foreign_key: clients.client_id
+        description: Owner client_id referencing clients.client_id.
+      account_type:
+        type: TEXT
+        description: Legal and tax structure of the account.
+        allowed_values: ["Brokerage", "IRA", "Roth IRA", "Trust"]
+      opened_date:
+        type: TEXT
+        description: ISO date (YYYY-MM-DD) when the account was opened.
+
+  holdings:
+    description: >
+      Point-in-time position snapshots per account. Contains multiple snapshot dates (as_of_date).
+      Always filter to the latest as_of_date = (SELECT MAX(as_of_date) FROM holdings) when computing current AUM or weights.
+    columns:
+      holding_id:
+        type: TEXT
+        primary_key: true
+        description: Unique holding record identifier.
+      account_id:
+        type: TEXT
+        foreign_key: accounts.account_id
+        description: Account holding this position.
+      ticker:
+        type: TEXT
+        description: Security or fund ticker symbol (e.g., MGFDX, MCBFX, VTI, AAPL, MMFXX).
+      asset_class:
+        type: TEXT
+        description: Broad asset class classification for portfolio concentration checks.
+        allowed_values: ["Equity", "Fixed Income", "Alternatives", "Cash"]
+      quantity:
+        type: REAL
+        description: Number of shares or units held.
+      market_value:
+        type: REAL
+        description: Market value in USD of the position on as_of_date.
+      as_of_date:
+        type: TEXT
+        description: Snapshot valuation date in ISO format (YYYY-MM-DD).
+
+  transactions:
+    description: Account-level activity including trades, dividends, cash flows, and advisory fees.
+    columns:
+      txn_id:
+        type: TEXT
+        primary_key: true
+        description: Unique transaction identifier.
+      account_id:
+        type: TEXT
+        foreign_key: accounts.account_id
+        description: Account where the transaction occurred.
+      txn_date:
+        type: TEXT
+        description: Transaction date in ISO format (YYYY-MM-DD).
+      txn_type:
+        type: TEXT
+        description: Category of transaction.
+        allowed_values: ["Buy", "Sell", "Dividend", "Deposit", "Withdrawal", "Fee"]
+      ticker:
+        type: TEXT
+        description: Security ticker symbol (populated for Buy, Sell, Dividend; NULL for Fee, Deposit, Withdrawal).
+      amount:
+        type: REAL
+        description: Dollar amount of the transaction in USD.
+
+joins:
+  - name: clients_to_advisors
+    left_table: clients
+    right_table: advisors
+    left_key: advisor_id
+    right_key: advisor_id
+    sql: "clients.advisor_id = advisors.advisor_id"
+  - name: accounts_to_clients
+    left_table: accounts
+    right_table: clients
+    left_key: client_id
+    right_key: client_id
+    sql: "accounts.client_id = clients.client_id"
+  - name: holdings_to_accounts
+    left_table: holdings
+    right_table: accounts
+    left_key: account_id
+    right_key: account_id
+    sql: "holdings.account_id = accounts.account_id"
+  - name: transactions_to_accounts
+    left_table: transactions
+    right_table: accounts
+    left_key: account_id
+    right_key: account_id
+    sql: "transactions.account_id = accounts.account_id"
+
+metrics:
+  aum:
+    description: Total Assets Under Management on the latest holdings valuation snapshot.
+    sql: "SUM(holdings.market_value) WHERE holdings.as_of_date = (SELECT MAX(as_of_date) FROM holdings)"
+  client_equity_pct:
+    description: Percentage of a client's latest total portfolio held in Equity.
+    sql: >
+      100.0 * SUM(CASE WHEN holdings.asset_class = 'Equity' THEN holdings.market_value ELSE 0 END)
+      / NULLIF(SUM(holdings.market_value), 0)
+  client_asset_class_pct:
+    description: Percentage of a client's latest total portfolio in a given asset class.
+    sql: >
+      100.0 * SUM(holdings.market_value) / client_total_aum
+
+examples:
+  - question: "What is total AUM across all clients?"
+    sql: |
+      SELECT ROUND(SUM(h.market_value), 2) AS total_aum
+      FROM holdings h
+      WHERE h.as_of_date = (SELECT MAX(as_of_date) FROM holdings)
+      LIMIT 200;
+
+  - question: "What's total AUM for Aggressive clients by region?"
+    sql: |
+      SELECT c.region,
+             COUNT(DISTINCT c.client_id) AS client_count,
+             ROUND(SUM(h.market_value), 2) AS total_aum
+      FROM clients c
+      JOIN accounts a ON a.client_id = c.client_id
+      JOIN holdings h ON h.account_id = a.account_id
+      WHERE c.risk_profile = 'Aggressive'
+        AND h.as_of_date = (SELECT MAX(as_of_date) FROM holdings)
+      GROUP BY c.region
+      ORDER BY total_aum DESC
+      LIMIT 200;
+
+  - question: "Which clients have over 60% in equities?"
+    sql: |
+      SELECT c.client_id,
+             c.name,
+             c.risk_profile,
+             ROUND(SUM(h.market_value), 2) AS total_aum,
+             ROUND(100.0 * SUM(CASE WHEN h.asset_class = 'Equity' THEN h.market_value ELSE 0 END) / SUM(h.market_value), 2) AS equity_pct
+      FROM clients c
+      JOIN accounts a ON a.client_id = c.client_id
+      JOIN holdings h ON h.account_id = a.account_id
+      WHERE h.as_of_date = (SELECT MAX(as_of_date) FROM holdings)
+      GROUP BY c.client_id, c.name, c.risk_profile
+      HAVING equity_pct > 60.0
+      ORDER BY equity_pct DESC
+      LIMIT 200;
+
+  - question: "Which Conservative clients exceed 40% Equity or 60% in any single asset class?"
+    sql: |
+      WITH client_totals AS (
+        SELECT c.client_id,
+               c.name,
+               c.risk_profile,
+               c.advisor_id,
+               SUM(h.market_value) AS total_aum
+        FROM clients c
+        JOIN accounts a ON a.client_id = c.client_id
+        JOIN holdings h ON h.account_id = a.account_id
+        WHERE c.risk_profile = 'Conservative'
+          AND h.as_of_date = (SELECT MAX(as_of_date) FROM holdings)
+        GROUP BY c.client_id, c.name, c.risk_profile, c.advisor_id
+      ),
+      client_classes AS (
+        SELECT c.client_id,
+               h.asset_class,
+               SUM(h.market_value) AS class_value
+        FROM clients c
+        JOIN accounts a ON a.client_id = c.client_id
+        JOIN holdings h ON h.account_id = a.account_id
+        WHERE c.risk_profile = 'Conservative'
+          AND h.as_of_date = (SELECT MAX(as_of_date) FROM holdings)
+        GROUP BY c.client_id, h.asset_class
+      )
+      SELECT ct.client_id,
+             ct.name,
+             ct.risk_profile,
+             cc.asset_class,
+             ROUND(100.0 * cc.class_value / ct.total_aum, 2) AS asset_class_pct,
+             ROUND(ct.total_aum, 2) AS total_aum
+      FROM client_totals ct
+      JOIN client_classes cc ON cc.client_id = ct.client_id
+      WHERE (cc.asset_class = 'Equity' AND (100.0 * cc.class_value / ct.total_aum) > 40.0)
+         OR (100.0 * cc.class_value / ct.total_aum) > 60.0
+      ORDER BY asset_class_pct DESC
+      LIMIT 200;
+
+  - question: "Top 5 clients by fees paid last quarter?"
+    sql: |
+      SELECT c.client_id,
+             c.name,
+             c.region,
+             ROUND(SUM(t.amount), 2) AS total_fees_paid
+      FROM clients c
+      JOIN accounts a ON a.client_id = c.client_id
+      JOIN transactions t ON t.account_id = a.account_id
+      WHERE t.txn_type = 'Fee'
+        AND t.txn_date >= date('now', 'start of month', '-' || (((CAST(strftime('%m', 'now') AS INTEGER) - 1) % 3) + 3) || ' months')
+        AND t.txn_date < date('now', 'start of month', '-' || ((CAST(strftime('%m', 'now') AS INTEGER) - 1) % 3) || ' months')
+      GROUP BY c.client_id, c.name, c.region
+      ORDER BY total_fees_paid DESC
+      LIMIT 5;
+
+  - question: "How many accounts does each client have by account type?"
+    sql: |
+      SELECT a.account_type,
+             COUNT(*) AS account_count
+      FROM accounts a
+      GROUP BY a.account_type
+      ORDER BY account_count DESC
+      LIMIT 200;
+
+  - question: "What is the total AUM managed by each advisor?"
+    sql: |
+      SELECT adv.advisor_id,
+             adv.name AS advisor_name,
+             adv.region,
+             COUNT(DISTINCT c.client_id) AS client_count,
+             ROUND(SUM(h.market_value), 2) AS total_aum
+      FROM advisors adv
+      JOIN clients c ON c.advisor_id = adv.advisor_id
+      JOIN accounts a ON a.client_id = c.client_id
+      JOIN holdings h ON h.account_id = a.account_id
+      WHERE h.as_of_date = (SELECT MAX(as_of_date) FROM holdings)
+      GROUP BY adv.advisor_id, adv.name, adv.region
+      ORDER BY total_aum DESC
+      LIMIT 200;
+
+  - question: "Which clients hold MGFDX and what is their market value?"
+    sql: |
+      SELECT c.client_id,
+             c.name,
+             a.account_id,
+             ROUND(SUM(h.market_value), 2) AS mgfdx_value
+      FROM clients c
+      JOIN accounts a ON a.client_id = c.client_id
+      JOIN holdings h ON h.account_id = a.account_id
+      WHERE h.ticker = 'MGFDX'
+        AND h.as_of_date = (SELECT MAX(as_of_date) FROM holdings)
+      GROUP BY c.client_id, c.name, a.account_id
+      ORDER BY mgfdx_value DESC
+      LIMIT 200;

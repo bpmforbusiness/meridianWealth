@@ -1,0 +1,140 @@
+# Golden Evaluation Set (20 questions: 7 docs, 7 sql, 6 hybrid)
+
+cases:
+  # --- 7 DOCS-ONLY QUESTIONS ---
+  - id: doc_1
+    question: "What is the expense ratio of the Meridian Growth Fund?"
+    expected_route: docs
+    role: compliance
+    expected_source_file: meridian_growth_fund_factsheet.pdf
+    expected_answer_contains: ["0.68%"]
+
+  - id: doc_2
+    question: "Summarize our market outlook for fixed income."
+    expected_route: docs
+    role: compliance
+    expected_source_file: quarterly_market_outlook_q4_2026.pdf
+    expected_answer_contains: ["fixed income"]
+
+  - id: doc_3
+    question: "What is the 30-Day SEC Yield and net expense ratio of the Meridian Core Bond Fund?"
+    expected_route: docs
+    role: compliance
+    expected_source_file: meridian_core_bond_fund_factsheet.pdf
+    expected_answer_contains: ["0.42%", "4.65%"]
+
+  - id: doc_4
+    question: "What are the household AUM advisory fee tiers in our fee schedule?"
+    expected_route: docs
+    role: compliance
+    expected_source_file: fee_schedule.pdf
+    expected_answer_contains: ["1.00%"]
+
+  - id: doc_5
+    question: "How often must advisors conduct a client suitability review under our KYC policy?"
+    expected_route: docs
+    role: compliance
+    expected_source_file: kyc_suitability_policy.pdf
+    expected_answer_contains: ["12 months"]
+
+  - id: doc_6
+    question: "What is the 2026 annual contribution limit for a Roth IRA?"
+    expected_route: docs
+    role: compliance
+    expected_source_file: product_guide_retirement_accounts.pdf
+    expected_answer_contains: ["7,500"]
+
+  - id: doc_7
+    question: "What is the maximum single asset class limit in Meridian's concentration policy?"
+    expected_route: docs
+    role: compliance
+    expected_source_file: concentration_policy.pdf
+    expected_answer_contains: ["60%"]
+
+  # --- 7 SQL-ONLY QUESTIONS ---
+  - id: sql_1
+    question: "What's total AUM for Aggressive clients by region?"
+    expected_route: sql
+    role: compliance
+    expected_sql_min_rows: 5
+
+  - id: sql_2
+    question: "Which of my clients have over 60% in equities?"
+    expected_route: sql
+    role: advisor
+    advisor_id: ADV001
+    expected_sql_min_rows: 1
+
+  - id: sql_3
+    question: "Top 5 clients by fees paid last quarter?"
+    expected_route: sql
+    role: compliance
+    expected_sql_min_rows: 5
+
+  - id: sql_4
+    question: "What is the total AUM managed by each advisor?"
+    expected_route: sql
+    role: compliance
+    expected_sql_min_rows: 5
+
+  - id: sql_5
+    question: "How many accounts are there by account type?"
+    expected_route: sql
+    role: compliance
+    expected_sql_min_rows: 4
+
+  - id: sql_6
+    question: "Which clients hold MGFDX and what is their market value?"
+    expected_route: sql
+    role: compliance
+    expected_sql_min_rows: 1
+
+  - id: sql_7
+    question: "What is the client count and total AUM breakdown by risk profile?"
+    expected_route: sql
+    role: compliance
+    expected_sql_min_rows: 3
+
+  # --- 6 HYBRID QUESTIONS ---
+  - id: hyb_1
+    question: "Are any Conservative clients in breach of the concentration policy?"
+    expected_route: both
+    role: compliance
+    expected_source_file: concentration_policy.pdf
+    expected_sql_min_rows: 1
+
+  - id: hyb_2
+    question: "Are any of my Conservative clients in breach of the concentration policy?"
+    expected_route: both
+    role: advisor
+    advisor_id: ADV001
+    expected_source_file: concentration_policy.pdf
+    expected_sql_min_rows: 1
+
+  - id: hyb_3
+    question: "Which clients hold MGFDX and what is the Meridian Growth Fund expense ratio?"
+    expected_route: both
+    role: compliance
+    expected_source_file: meridian_growth_fund_factsheet.pdf
+    expected_sql_min_rows: 1
+
+  - id: hyb_4
+    question: "Which clients have over 60% in equities in potential breach of our single asset class concentration policy?"
+    expected_route: both
+    role: compliance
+    expected_source_file: concentration_policy.pdf
+    expected_sql_min_rows: 1
+
+  - id: hyb_5
+    question: "Which clients hold MCBFX and what is the Meridian Core Bond Fund expense ratio and duration?"
+    expected_route: both
+    role: compliance
+    expected_source_file: meridian_core_bond_fund_factsheet.pdf
+    expected_sql_min_rows: 1
+
+  - id: hyb_6
+    question: "How many Trust accounts do our clients have and what does our product guide say about Trust accounts?"
+    expected_route: both
+    role: compliance
+    expected_source_file: product_guide_trust_estate.pdf
+    expected_sql_min_rows: 1
